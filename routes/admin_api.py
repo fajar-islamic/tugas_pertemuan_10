@@ -2,19 +2,20 @@
 
 Semua endpoint di sini wajib header:  X-API-Key: <ADMIN_API_KEY dari .env>
 
-| Method | Endpoint                    | Fungsi                                      |
-|--------|-----------------------------|---------------------------------------------|
-| GET    | /api/stats                  | ringkasan jumlah data                       |
-| GET    | /api/users                  | daftar user (?search=&prodi=&role=&angkatan=)|
-| GET    | /api/users/<id>             | detail user + device + statistik            |
-| PUT    | /api/users/<id>             | ubah data user (termasuk role & is_active)  |
-| DELETE | /api/users/<id>             | hapus user                                  |
-| GET    | /api/prodi                  | daftar prodi yang ada (untuk dropdown)      |
-| GET    | /api/devices                | daftar device + pemiliknya                  |
-| DELETE | /api/devices/<id>           | hapus device                                |
-| GET    | /api/notifications          | riwayat notifikasi + jumlah sudah dibaca    |
-| GET    | /api/notifications/<id>     | detail + daftar penerima & status baca      |
-| POST   | /api/notifications          | KIRIM notifikasi (FCM) + simpan ke database |
+| Method | Endpoint                      | Fungsi                                      |
+|--------|-------------------------------|---------------------------------------------|
+| GET    | /api/stats                    | ringkasan jumlah data                       |
+| GET    | /api/users                    | daftar user (?search=&prodi=&role=&angkatan=)|
+| GET    | /api/users/<id>               | detail user + device + statistik            |
+| GET    | /api/users/<id>/notifications | riwayat notifikasi yang diterima user       |
+| PUT    | /api/users/<id>               | ubah data user (termasuk role & is_active)  |
+| DELETE | /api/users/<id>               | hapus user                                  |
+| GET    | /api/prodi                    | daftar prodi yang ada (untuk dropdown)      |
+| GET    | /api/devices                  | daftar device + pemiliknya                  |
+| DELETE | /api/devices/<id>             | hapus device                                |
+| GET    | /api/notifications            | riwayat notifikasi + jumlah sudah dibaca    |
+| GET    | /api/notifications/<id>       | detail + daftar penerima & status baca      |
+| POST   | /api/notifications            | KIRIM notifikasi (FCM) + simpan ke database |
 """
 import json
 
@@ -96,6 +97,28 @@ def get_user(user_id):
         (user_id,),
     )
     return ok(user)
+
+
+@bp.get("/users/<int:user_id>/notifications")
+def get_user_notifications(user_id):
+    if query_one("SELECT id FROM users WHERE id = %s", (user_id,)) is None:
+        return error("User tidak ditemukan", 404)
+
+    rows = query_all(
+        "SELECT n.*, r.is_read, r.read_at "
+        "FROM notification_recipients r "
+        "JOIN notifications n ON n.id = r.notification_id "
+        "WHERE r.user_id = %s "
+        "ORDER BY n.created_at DESC, n.id DESC",
+        (user_id,),
+    )
+    items = []
+    for r in rows:
+        r.pop("fcm_response", None)
+        item = clean_notification(r)
+        item["is_read"] = bool(r["is_read"])
+        items.append(item)
+    return ok(items, total=len(items))
 
 
 @bp.put("/users/<int:user_id>")
